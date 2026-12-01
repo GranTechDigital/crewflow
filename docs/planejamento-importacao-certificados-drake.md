@@ -1,5 +1,7 @@
 # Planejamento - Importacao de Certificados para Drake
 
+Evolução de 06/11/2026: o plano da base local de documentos, carga inicial d7 HMG, incrementais e conferência de duplicidades está em [planejamento-base-documentos-drake.md](planejamento-base-documentos-drake.md). As decisões mais recentes desse documento prevalecem sobre hipóteses históricas de sessão/bulk deste planejamento inicial.
+
 ## Objetivo
 
 Criar uma pagina para o setor de Treinamento importar uma planilha de certificados e sincronizar os documentos no Drake com rastreabilidade por lote e por linha.
@@ -110,6 +112,23 @@ Status sugeridos:
 - `FALHOU`
 - `CANCELADO`
 
+Rotulos de UX recomendados:
+
+- `ANALISANDO` -> `Analisando arquivo`
+- `AGUARDANDO_CONFIRMACAO` -> `Pronto para envio`
+- `CONCLUIDO_COM_ERROS` -> `Requer revisao`
+- `ENVIANDO` -> `Enviando ao Drake`
+- `PROCESSANDO_DRAKE` -> `Processando no Drake`
+- `CONCLUIDO` -> `Concluido`
+- `FALHOU` -> `Falha na importacao`
+- `CANCELADO` -> `Cancelado`
+
+Regra de nomenclatura:
+
+- usar `Processando` somente quando houver envio real, fila ativa ou retorno pendente do Drake;
+- usar `Pronto para envio` quando o arquivo ja foi analisado localmente, mas ainda nao foi enviado ao Drake;
+- usar `Requer revisao` quando existem linhas que impedem ou exigem avaliacao antes do envio.
+
 ### Item do Lote
 
 Representa uma linha da planilha.
@@ -149,6 +168,19 @@ Status sugeridos:
 - `ERRO_DRAKE`
 - `NAO_CONFIRMADO`
 - `IGNORADO`
+
+Rotulos de UX recomendados para itens:
+
+- `PENDENTE_ENVIO` -> `Pronto para envio`
+- `ERRO_VALIDACAO` -> `Corrigir dados`
+- `DUPLICADO_NO_ARQUIVO` -> `Duplicado no arquivo`
+- `DUPLICADO_JA_PROCESSADO` -> `Ja importado`
+- `CONFLITO_ATUALIZACAO` -> `Conferir conflito`
+- `ENVIADO` -> `Enviado ao Drake`
+- `CONFIRMADO` -> `Confirmado no Drake`
+- `ERRO_DRAKE` -> `Erro Drake`
+- `NAO_CONFIRMADO` -> `Nao confirmado`
+- `IGNORADO` -> `Ignorado`
 
 ### Tentativa de Envio
 
@@ -509,15 +541,15 @@ Cuidados:
 - [ ] Definir statuses finais do lote e item.
 - [ ] Definir se havera confirmacao item a item.
 - [ ] Definir tabela de mapeamento de qualificacoes.
-- [ ] Definir permissoes de acesso da pagina.
-- [ ] Definir paginacao da lista de importacoes.
-- [ ] Definir paginacao dos itens do lote.
-- [ ] Desenhar a tela de lista de lotes.
-- [ ] Desenhar a tela de detalhe do lote.
-- [ ] Validar uso de `DropZone` e `FileTrigger` do React Aria Components.
-- [ ] Definir limite de concorrencia do envio unitario.
-- [ ] Definir politica de retry por item.
-- [ ] Definir estrutura de tentativas por item.
+- [x] Acesso ao menu, página e APIs restrito à Administração e ao Treinamento (equipe legada, Editor ou Gestor). Visualizador, outros setores e equipes inativas não podem acessar as operações.
+- [x] Definir paginacao da lista de importacoes.
+- [x] Definir paginacao dos itens do lote.
+- [x] Desenhar a tela de lista de lotes.
+- [x] Desenhar a tela de detalhe do lote.
+- [x] Validar uso de `DropZone` e `FileTrigger` do React Aria Components.
+- [x] Definir limite de concorrencia do envio unitario: sequencial, com reserva no banco.
+- [x] Definir politica de retry por item: sem retry automatico; resultado incerto exige conferencia.
+- [x] Definir estrutura de tentativas por item, com autor e resultado.
 - [ ] Confirmar se o bulk do Drake retorna erro por item ou apenas por lote/sessao.
 - [ ] Manter bulk como evolucao opcional, nao como dependencia inicial.
 - [ ] Planejar migracao com baixo risco.
@@ -525,7 +557,7 @@ Cuidados:
 - [ ] Planejar teste de duplicidade.
 - [ ] Planejar teste de erro de qualificacao.
 - [ ] Planejar teste de reprocessamento.
-- [ ] Planejar exportacao de relatorio.
+- [x] Exportacao de resultado, pendencias e aba de correcao XLSX.
 
 ## Caminho de Implementacao Sugerido
 
@@ -558,6 +590,17 @@ Cuidados:
 - Validar duplicidade.
 - Validar erro e reprocessamento.
 
+Implementacao inicial para teste:
+
+- envio manual por lote;
+- botao `Enviar 5 ao HMG`;
+- endpoint `POST /api/treinamento/importacoes-certificados/:id/enviar`;
+- endpoint Drake configurado por `DRAKE_SYNC_DOCUMENT_PATH`;
+- modo unitario para preservar feedback por item;
+- registrar uma tentativa por certificado em `ImportacaoCertificadoDrakeTentativa`;
+- atualizar item para `ENVIADO` ou `ERRO_DRAKE`;
+- manter `CONFIRMADO` para uma etapa posterior, quando houver consulta confiavel de confirmacao no Drake.
+
 ### Fase 5 - Producao Controlada
 
 - Ativar envio em producao apenas para usuarios autorizados.
@@ -574,3 +617,17 @@ Cuidados:
 - Permitir reprocessar somente o necessario.
 - Separar aceite tecnico do Drake de confirmacao real.
 - Manter o usuario ciente por lote, status e relatorio.
+
+## Validacao HMG em 27/10/2026
+
+- `SyncSession/Start` e `SyncSession/SetFinalized` responderam `HTTP 200` com o token de integracao HMG.
+- A maquina local precisa priorizar IPv4 e limitar o Node a TLS 1.2 para evitar falhas intermitentes do handshake com o Azure Front Door.
+- A tela, a API de lista e a API de detalhe da importacao responderam `HTTP 200` com sessao local valida.
+- O `SyncDocument` recebeu o payload e retornou validacoes de negocio, comprovando conectividade e autenticacao.
+- O seletor antigo `Name: CERTIFICADO` foi substituido por `WellKnownId: Certificate`.
+- O campo `Title` foi removido porque nao existe no tipo documental selecionado.
+- Certificados de qualificacao nao enviam `FitForWork`, `Apto` nem campos de ASO.
+- O payload envia `OnlineTraining: false`, obrigatorio para o tipo conhecido `Certificate` conforme a documentacao oficial do `SyncDocument`.
+- O payload efetivamente enviado contem trabalhador, qualificacao, tipo documental, modalidade online, emissao, validade e recebimento.
+- A resposta `Campo Apto preenchido nao existe no tipo de documento` e tratada como inconsistencia interna do Drake, pois `Apto` nao existe no JSON enviado.
+- Nao enviar os dois itens ainda pendentes antes de esclarecer qual campo do payload o Drake esta interpretando internamente como `Apto`.
